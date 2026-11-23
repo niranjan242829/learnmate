@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -103,7 +103,7 @@ def start_session(topic_id: str = "parts_of_a_plant", db: Session = Depends(get_
         lesson_id=lesson.id,
         status="IN_PROGRESS",
         current_step=1,
-        started_at=datetime.utcnow()
+        started_at=datetime.now(timezone.utc)
     )
     db.add(session)
     db.commit()
@@ -161,7 +161,7 @@ def submit_quiz(req: QuizSubmitRequest, db: Session = Depends(get_db)):
     session.quiz_total = len(ORIGINAL_PLANT_QUIZ)
     session.duration_seconds = req.duration_seconds
     session.status = "COMPLETED"
-    session.completed_at = datetime.utcnow()
+    session.completed_at = datetime.now(timezone.utc)
 
     # Generate parent report
     interactions_data = [

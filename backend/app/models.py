@@ -1,7 +1,10 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 from .database import Base
+
+def utc_now():
+    return datetime.now(timezone.utc)
 
 class ChildProfile(Base):
     __tablename__ = "child_profiles"
@@ -10,7 +13,7 @@ class ChildProfile(Base):
     age = Column(Integer, nullable=False)
     grade = Column(String(20), nullable=False)
     avatar_color = Column(String(20), default="emerald")
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
     sessions = relationship("LearningSession", back_populates="child")
 
@@ -51,7 +54,7 @@ class LearningSession(Base):
     quiz_score = Column(Integer, default=0)
     quiz_total = Column(Integer, default=5)
     duration_seconds = Column(Integer, default=0)
-    started_at = Column(DateTime, default=datetime.utcnow)
+    started_at = Column(DateTime, default=utc_now)
     completed_at = Column(DateTime, nullable=True)
 
     child = relationship("ChildProfile", back_populates="sessions")
@@ -70,7 +73,7 @@ class SessionInteraction(Base):
     praise = Column(Text, nullable=False)
     feedback = Column(Text, nullable=False)
     hint = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
     session = relationship("LearningSession", back_populates="interactions")
 
@@ -83,6 +86,6 @@ class ParentReport(Base):
     weak_concepts = Column(Text, nullable=False) # JSON string
     revision_tip = Column(Text, nullable=False)
     dinner_table_activity = Column(Text, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
     session = relationship("LearningSession", back_populates="report")

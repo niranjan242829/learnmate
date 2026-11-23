@@ -1,0 +1,15 @@
+# Dependencies
+**/node_modules/
+**/venv/
+.env
+
+# Python
+**/__pycache__/
+*.pyc
+*.pyo
+**/.pytest_cache/
+*.db
+
+# Frontend Build
+**/dist/
+**/.vite/
