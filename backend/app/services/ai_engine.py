@@ -1,6 +1,5 @@
 import json
 import logging
-import re
 import httpx
 from typing import Dict, Any, List
 
@@ -29,7 +28,7 @@ class AIEngine:
             return {
                 "status": "NEEDS_HELP",
                 "praise": "You're taking your time to think, and that's wonderful!",
-                "feedback": "Would you like to give it a try? Type even one word you remember!",
+                "feedback": "Would you like to give it a try? Speak or type even one word you remember!",
                 "hint": "Think about what this plant part does.",
                 "ready_to_advance": False
             }
@@ -58,21 +57,17 @@ class AIEngine:
                         parsed = json.loads(data)
                         return parsed
         except Exception:
-            # Fall back directly to deterministic engine
             pass
 
         return cls._deterministic_evaluation(concept_key, cleaned_answer)
 
     @classmethod
     def _deterministic_evaluation(cls, concept_key: str, answer: str) -> Dict[str, Any]:
-        """
-        Deterministic, semantic rules tailored for 6-10 year old vocabulary.
-        """
         rules = {
             "introduction": {
                 "correct_keywords": ["leaf", "leaves", "flower", "stem", "root", "roots", "branch", "bark", "trunk", "fruit", "seed"],
                 "praise": "Spot on, superstar!",
-                "feedback": f"Yes! That is a very important part of every plant you see in nature.",
+                "feedback": "Yes! That is a very important part of every plant you see in nature.",
                 "hint": "Look closely at a tree or a potted flower. What green or colorful parts do you notice?"
             },
             "roots": {
@@ -102,10 +97,10 @@ class AIEngine:
         }
 
         rule = rules.get(concept_key, {
-            "correct_keywords": ["plant", "grow", "water", "sun"],
-            "praise": "Well tried!",
-            "feedback": "Plants have wonderful superpowers that work together.",
-            "hint": "Think about what helps a plant stay strong."
+            "correct_keywords": ["yes", "right", "good", "part", "work", "grow"],
+            "praise": "Great effort!",
+            "feedback": "You're learning how every part works together as a team.",
+            "hint": "Think about how this helps the whole plant stay alive."
         })
 
         matched = any(kw in answer for kw in rule["correct_keywords"])
@@ -130,11 +125,172 @@ class AIEngine:
         else:
             return {
                 "status": "NEEDS_HELP",
-                "praise": "Thank you for sharing your thought!",
+                "praise": "Thank you for trying!",
                 "feedback": f"Let's learn this together: {rule['feedback']}",
                 "hint": rule["hint"],
                 "ready_to_advance": False
             }
+
+    @classmethod
+    async def generate_lesson_from_syllabus(cls, topic_title: str, syllabus_text: str) -> Dict[str, Any]:
+        """
+        Transforms scanned/pasted syllabus notes into age-appropriate structured lesson steps & quiz.
+        """
+        # Try Ollama first
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                prompt = (
+                    f"Create an elementary school lesson (age 6-10) for topic '{topic_title}' from this syllabus notes:\n"
+                    f"{syllabus_text}\n\n"
+                    f"Generate exactly 4 steps and 5 multiple choice quiz questions in strict JSON:\n"
+                    f'{{"topic_id": "scanned_{topic_title.lower().replace(" ", "_")}", "title": "{topic_title}", '
+                    f'"subject": "Science", "description": "Kid-friendly summary", '
+                    f'"steps": [{{"step_order": 1, "concept_key": "step1", "title": "Step Title", '
+                    f'"teacher_speech": "Warm explanation in spoken language", "blackboard_notes": "Bullet notes", '
+                    f'"diagram_type": "plant_overview", "check_question": "Simple check question", "check_guidance": "Expected answer"}}], '
+                    f'"quiz": [{{"id": 1, "concept_key": "step1", "question": "Question text", '
+                    f'"options": [{{"id": "a", "text": "Option 1"}}, {{"id": "b", "text": "Option 2"}}], '
+                    f'"correct_option_id": "a", "explanation": "Why correct"}}]}}'
+                )
+                resp = await client.post(OLLAMA_URL, json={
+                    "model": DEFAULT_MODEL,
+                    "prompt": prompt,
+                    "stream": False,
+                    "format": "json"
+                })
+                if resp.status_code == 200:
+                    data = resp.json().get("response")
+                    if data:
+                        return json.loads(data)
+        except Exception:
+            pass
+
+        # Deterministic generation fallback
+        clean_topic = topic_title.strip() or "Custom Science Topic"
+        slug = clean_topic.lower().replace(" ", "_")
+        lines = [line.strip("- •* \t") for line in syllabus_text.splitlines() if line.strip()]
+        point1 = lines[0] if len(lines) > 0 else f"Introduction to {clean_topic}"
+        point2 = lines[1] if len(lines) > 1 else f"Main characteristics and behavior"
+        point3 = lines[2] if len(lines) > 2 else f"Why it matters in daily life"
+        point4 = lines[3] if len(lines) > 3 else f"Fun facts and summary"
+
+        return {
+            "topic_id": f"scanned_{slug}",
+            "title": clean_topic,
+            "subject": "General Science & EVS",
+            "target_age_min": 6,
+            "target_age_max": 10,
+            "description": f"Explore {clean_topic} through fun stories, everyday examples, and interactive questions!",
+            "steps": [
+                {
+                    "step_order": 1,
+                    "concept_key": "basics",
+                    "title": f"Discovery: {point1[:35]}",
+                    "teacher_speech": f"Hello little scientist! Today we are learning about {clean_topic}. {point1}. Let's look at how it works in the real world!",
+                    "blackboard_notes": f"🌟 {clean_topic} Basics:\n• {point1}\n• Working together like a team!",
+                    "diagram_type": "plant_overview",
+                    "check_question": f"In your own words, what is {clean_topic} about?",
+                    "check_guidance": "Accept any answer mentioning the topic."
+                },
+                {
+                    "step_order": 2,
+                    "concept_key": "features",
+                    "title": f"Superpowers: {point2[:35]}",
+                    "teacher_speech": f"Here is something really cool: {point2}! Just like tools in a backpack, each part has a job.",
+                    "blackboard_notes": f"🔍 Key Features:\n• {point2}\n• Helps everything function smoothly.",
+                    "diagram_type": "roots",
+                    "check_question": f"Can you tell me one interesting feature of {clean_topic}?",
+                    "check_guidance": "Accept mention of parts or functions."
+                },
+                {
+                    "step_order": 3,
+                    "concept_key": "real_life",
+                    "title": f"Real Life: {point3[:35]}",
+                    "teacher_speech": f"Why does this matter to you and me? Because {point3}! We see it in nature and our surroundings every day.",
+                    "blackboard_notes": f"🌍 Everyday Connection:\n• {point3}\n• Keeps our world healthy and balanced.",
+                    "diagram_type": "leaves",
+                    "check_question": f"Where can you spot or use this in real life?",
+                    "check_guidance": "Accept any real-world connection."
+                },
+                {
+                    "step_order": 4,
+                    "concept_key": "summary",
+                    "title": f"Wrap Up: {point4[:35]}",
+                    "teacher_speech": f"You did a wonderful job! Remember: {point4}. Now you are ready to show your knowledge in our fun quiz!",
+                    "blackboard_notes": f"🏆 Master Summary:\n• {point4}\n• Always stay curious and observant!",
+                    "diagram_type": "flowers",
+                    "check_question": f"What was your favorite thing you learned today?",
+                    "check_guidance": "Accept any reflection."
+                }
+            ],
+            "quiz": [
+                {
+                    "id": 1,
+                    "concept_key": "basics",
+                    "question": f"What is the main focus of {clean_topic}?",
+                    "options": [
+                        {"id": "a", "text": point1[:60]},
+                        {"id": "b", "text": "Flying to the moon"},
+                        {"id": "c", "text": "Sleeping all day"},
+                        {"id": "d", "text": "Eating rocks"}
+                    ],
+                    "correct_option_id": "a",
+                    "explanation": f"That's right! {clean_topic} teaches us about {point1[:45]}."
+                },
+                {
+                    "id": 2,
+                    "concept_key": "features",
+                    "question": f"Which statement best describes {clean_topic}?",
+                    "options": [
+                        {"id": "a", "text": "It does not exist in nature"},
+                        {"id": "b", "text": point2[:60]},
+                        {"id": "c", "text": "It is made of purple ice cream"},
+                        {"id": "d", "text": "It is completely useless"}
+                    ],
+                    "correct_option_id": "b",
+                    "explanation": f"Spot on! {point2[:50]}."
+                },
+                {
+                    "id": 3,
+                    "concept_key": "real_life",
+                    "question": "Why is learning this topic helpful?",
+                    "options": [
+                        {"id": "a", "text": "It helps us understand the living world around us"},
+                        {"id": "b", "text": "To forget everything we saw"},
+                        {"id": "c", "text": "To hide under blankets"},
+                        {"id": "d", "text": "It is not helpful"}
+                    ],
+                    "correct_option_id": "a",
+                    "explanation": "Understanding how nature works makes us better caretakers of our environment!"
+                },
+                {
+                    "id": 4,
+                    "concept_key": "summary",
+                    "question": "What is the best way to study science?",
+                    "options": [
+                        {"id": "a", "text": "Never asking any questions"},
+                        {"id": "b", "text": "Being curious, observing carefully, and practicing"},
+                        {"id": "c", "text": "Ignoring the teacher"},
+                        {"id": "d", "text": "Closing your eyes"}
+                    ],
+                    "correct_option_id": "b",
+                    "explanation": "Great scientists are curious, observant, and love learning step by step!"
+                },
+                {
+                    "id": 5,
+                    "concept_key": "teamwork",
+                    "question": "How do all parts of a living system work?",
+                    "options": [
+                        {"id": "a", "text": "Together as a team to support life"},
+                        {"id": "b", "text": "By fighting each other"},
+                        {"id": "c", "text": "By stopping all work"},
+                        {"id": "d", "text": "They do nothing"}
+                    ],
+                    "correct_option_id": "a",
+                    "explanation": "Every living system relies on teamwork across all its parts!"
+                }
+            ]
+        }
 
     @classmethod
     def generate_parent_report(
@@ -145,9 +301,6 @@ class AIEngine:
         quiz_total: int,
         interactions: List[Dict[str, Any]]
     ) -> Dict[str, Any]:
-        """
-        Creates a structured, reassuring parent report with actionable guidance.
-        """
         strong_concepts = []
         weak_concepts = []
 
@@ -161,26 +314,25 @@ class AIEngine:
                 if key not in weak_concepts and key not in strong_concepts:
                     weak_concepts.append(key)
 
-        # Baseline defaults
         if not strong_concepts:
-            strong_concepts = ["roots", "leaves"]
+            strong_concepts = ["Key Concepts", "Observation Skills"]
         if not weak_concepts:
-            weak_concepts = ["stem transport mechanics"]
+            weak_concepts = ["Deep Mechanism Details"]
 
         score_pct = int((quiz_score / quiz_total) * 100) if quiz_total > 0 else 80
 
         summary = (
-            f"{child_name} explored '{topic_title}' with curiosity and enthusiasm. "
-            f"Achieved {score_pct}% on the review quiz, demonstrating a strong grasp of plant superpowers."
+            f"{child_name} explored '{topic_title}' with curiosity. "
+            f"Achieved {score_pct}% on the review quiz, demonstrating a strong grasp of the material."
         )
 
         revision_tip = (
-            f"Reinforce how the stem acts as an elevator carrying water upwards. "
-            f"Show a celery stalk in colored water if possible!"
+            f"Review key real-life examples of '{topic_title}'. "
+            f"Have {child_name} explain the most exciting part back to you in their own words."
         )
 
         dinner_activity = (
-            f"At dinner or during a walk, ask {child_name}: 'If you were a plant, would you prefer to be the anchor roots or the cooking leaves, and why?'"
+            f"At dinner, ask {child_name}: 'Can you teach me the most surprising thing you learned today about {topic_title}?'"
         )
 
         return {

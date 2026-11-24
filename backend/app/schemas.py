@@ -57,6 +57,10 @@ class QuizQuestion(BaseModel):
     correct_option_id: str
     explanation: str
 
+class SyllabusScanRequest(BaseModel):
+    topic_title: str
+    syllabus_text: str
+
 class QuizSubmitRequest(BaseModel):
     session_id: int
     answers: Dict[int, str]

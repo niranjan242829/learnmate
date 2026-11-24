@@ -33,10 +33,11 @@ export const App: React.FC = () => {
     loadData();
   }, []);
 
-  const handleStartLesson = async (topicId: string) => {
+  const handleStartLesson = async (topicId?: string) => {
+    const targetTopic = topicId || (lessons[0] ? lessons[0].topic_id : 'parts_of_a_plant');
     try {
-      const lesson = await api.getLesson(topicId);
-      const session = await api.startSession(topicId);
+      const lesson = await api.getLesson(targetTopic);
+      const session = await api.startSession(targetTopic);
       setActiveLesson(lesson);
       setActiveSessionId(session.session_id);
       setCurrentTab('child');

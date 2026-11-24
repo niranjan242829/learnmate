@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Check, X, Award, Sparkles, ArrowRight } from 'lucide-react';
+import { Check, X, Award, Sparkles, ArrowRight, Volume2 } from 'lucide-react';
 import { QuizQuestion, ParentReport } from '../types';
 import { api } from '../services/api';
+import { voiceService } from '../services/voice';
 
 interface Props {
   sessionId: number;
@@ -19,7 +20,12 @@ export const QuizModal: React.FC<Props> = ({ sessionId, topicId, onFinish }) => 
   const [startTime] = useState<number>(Date.now());
 
   useEffect(() => {
-    api.getQuiz(topicId).then(setQuestions).catch(() => {});
+    api.getQuiz(topicId).then((qs) => {
+      setQuestions(qs);
+      if (qs.length > 0) {
+        voiceService.speakText(`Quiz time! Question 1: ${qs[0].question}`);
+      }
+    }).catch(() => {});
   }, [topicId]);
 
   if (questions.length === 0) {
@@ -42,9 +48,22 @@ export const QuizModal: React.FC<Props> = ({ sessionId, topicId, onFinish }) => 
     setSelectedOption(optionId);
     setShowAnswerFeedback(true);
     setAnswers(prev => ({ ...prev, [currentQ.id]: optionId }));
+
+    const correct = optionId === currentQ.correct_option_id;
+
+    voiceService.speakText(
+      `${correct ? 'Correct!' : 'Good try!'} ${currentQ.explanation}`
+    );
+  };
+
+  const handleReadQuestion = () => {
+    const optionsText = currentQ.options.map(o => `${o.id}: ${o.text}`).join('. ');
+    voiceService.speakText(`${currentQ.question}. Your choices are: ${optionsText}`);
   };
 
   const handleNext = async () => {
+    voiceService.stopSpeaking();
+
     if (isLastQuestion) {
       setIsSubmitting(true);
       const elapsedSeconds = Math.max(30, Math.floor((Date.now() - startTime) / 1000));
@@ -52,15 +71,14 @@ export const QuizModal: React.FC<Props> = ({ sessionId, topicId, onFinish }) => 
         const report = await api.submitQuiz(sessionId, answers, elapsedSeconds);
         onFinish(report);
       } catch {
-        // Fallback report
         onFinish({
           id: 1,
           session_id: sessionId,
-          teacher_summary: "Completed Parts of a Plant with enthusiasm and great curiosity!",
-          strong_concepts: ["Roots", "Leaves", "Flowers"],
-          weak_concepts: ["Stem Transport"],
-          revision_tip: "Try the colored water celery activity to see stem pipes in action!",
-          dinner_table_activity: "Ask your child which plant superpower is their favorite!",
+          teacher_summary: "Completed lesson with curiosity and great teamwork!",
+          strong_concepts: ["Key Concepts", "Observation"],
+          weak_concepts: ["Detailed Mechanics"],
+          revision_tip: "Try explaining the concept back at home!",
+          dinner_table_activity: "Ask your child which part of nature surprised them the most today!",
           quiz_score: 4,
           quiz_total: 5,
           duration_minutes: 3,
@@ -70,24 +88,38 @@ export const QuizModal: React.FC<Props> = ({ sessionId, topicId, onFinish }) => 
     } else {
       setSelectedOption(null);
       setShowAnswerFeedback(false);
-      setCurrentIndex(prev => prev + 1);
+      const nextIdx = currentIndex + 1;
+      setCurrentIndex(nextIdx);
+      if (questions[nextIdx]) {
+        voiceService.speakText(`Question ${nextIdx + 1}: ${questions[nextIdx].question}`);
+      }
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 select-none">
       <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border-4 border-amber-300 space-y-6 relative overflow-hidden">
         {/* Progress Header */}
         <div className="flex items-center justify-between border-b pb-4">
           <div className="flex items-center space-x-2">
             <Award className="w-6 h-6 text-amber-500" />
             <h3 className="font-extrabold text-lg text-slate-800">
-              Plant Explorer Quiz
+              Explorer Quiz Arena
             </h3>
           </div>
-          <span className="text-xs font-bold bg-amber-100 text-amber-900 px-3 py-1 rounded-full">
-            Question {currentIndex + 1} of {questions.length}
-          </span>
+          <div className="flex items-center space-x-2">
+            <button
+              onClick={handleReadQuestion}
+              className="p-1.5 bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-xl transition-colors flex items-center gap-1 text-xs font-bold"
+              title="Read Question Aloud"
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>Listen</span>
+            </button>
+            <span className="text-xs font-bold bg-amber-100 text-amber-900 px-3 py-1 rounded-full">
+              Question {currentIndex + 1} of {questions.length}
+            </span>
+          </div>
         </div>
 
         {/* Question Text */}
@@ -123,7 +155,7 @@ export const QuizModal: React.FC<Props> = ({ sessionId, topicId, onFinish }) => 
                   <span className="w-7 h-7 rounded-lg bg-white border border-slate-300 flex items-center justify-center text-xs font-black uppercase text-slate-700 shadow-sm">
                     {opt.id}
                   </span>
-                  <span>{opt.text}</span>
+                  <span className="font-semibold">{opt.text}</span>
                 </div>
 
                 {showAnswerFeedback && isOptCorrect && (
@@ -137,7 +169,7 @@ export const QuizModal: React.FC<Props> = ({ sessionId, topicId, onFinish }) => 
           })}
         </div>
 
-        {/* Instant Feedback Explanation Box */}
+        {/* Feedback Explanation */}
         {showAnswerFeedback && (
           <div className={`p-4 rounded-2xl border text-sm ${
             isCorrect ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'
@@ -151,7 +183,7 @@ export const QuizModal: React.FC<Props> = ({ sessionId, topicId, onFinish }) => 
           </div>
         )}
 
-        {/* Next Question / Finish Button */}
+        {/* Next Question / Finish */}
         {showAnswerFeedback && (
           <div className="pt-2 flex justify-end">
             <button

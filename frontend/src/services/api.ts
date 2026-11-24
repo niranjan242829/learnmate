@@ -51,6 +51,18 @@ export const api = {
     return res.json();
   },
 
+  async scanSyllabus(topicTitle: string, syllabusText: string): Promise<Lesson> {
+    const res = await fetch(`${BASE_URL}/syllabus/scan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        topic_title: topicTitle,
+        syllabus_text: syllabusText
+      })
+    });
+    return res.json();
+  },
+
   async submitQuiz(sessionId: number, answers: Record<number, string>, durationSeconds: number): Promise<ParentReport> {
     const res = await fetch(`${BASE_URL}/quiz/submit`, {
       method: 'POST',

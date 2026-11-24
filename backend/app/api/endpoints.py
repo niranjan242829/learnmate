@@ -8,12 +8,18 @@ from ..database import get_db
 from ..models import ChildProfile, Lesson, LessonStep, LearningSession, SessionInteraction, ParentReport
 from ..schemas import (
     ChildProfileSchema, LessonSchema, EvaluationRequest, EvaluationResponse,
-    QuizQuestion, QuizSubmitRequest, ParentReportSchema, DashboardSummarySchema
+    QuizQuestion, QuizSubmitRequest, ParentReportSchema, DashboardSummarySchema,
+    SyllabusScanRequest
 )
 from ..content.lessons import ORIGINAL_PLANT_LESSON, ORIGINAL_PLANT_QUIZ
 from ..services.ai_engine import AIEngine
 
 router = APIRouter()
+
+# In-memory store for custom generated quizzes
+CUSTOM_QUIZZES = {
+    "parts_of_a_plant": ORIGINAL_PLANT_QUIZ
+}
 
 def ensure_seed_data(db: Session):
     # Ensure default child profile
@@ -137,8 +143,51 @@ async def evaluate_answer(req: EvaluationRequest, db: Session = Depends(get_db))
 
     return EvaluationResponse(**result)
 
+@router.post("/syllabus/scan", response_model=LessonSchema)
+async def scan_syllabus(req: SyllabusScanRequest, db: Session = Depends(get_db)):
+    ensure_seed_data(db)
+    generated = await AIEngine.generate_lesson_from_syllabus(req.topic_title, req.syllabus_text)
+    topic_id = generated["topic_id"]
+
+    # Check if lesson exists, otherwise create
+    lesson = db.query(Lesson).filter(Lesson.topic_id == topic_id).first()
+    if not lesson:
+        lesson = Lesson(
+            topic_id=topic_id,
+            title=generated["title"],
+            subject=generated["subject"],
+            target_age_min=generated["target_age_min"],
+            target_age_max=generated["target_age_max"],
+            description=generated["description"]
+        )
+        db.add(lesson)
+        db.commit()
+        db.refresh(lesson)
+
+        for step_data in generated["steps"]:
+            step = LessonStep(
+                lesson_id=lesson.id,
+                step_order=step_data["step_order"],
+                concept_key=step_data["concept_key"],
+                title=step_data["title"],
+                teacher_speech=step_data["teacher_speech"],
+                blackboard_notes=step_data["blackboard_notes"],
+                diagram_type=step_data["diagram_type"],
+                check_question=step_data.get("check_question"),
+                check_guidance=step_data.get("check_guidance")
+            )
+            db.add(step)
+        db.commit()
+
+    # Store quiz in memory
+    CUSTOM_QUIZZES[topic_id] = generated["quiz"]
+
+    return db.query(Lesson).filter(Lesson.id == lesson.id).first()
+
 @router.get("/quiz/{topic_id}", response_model=List[QuizQuestion])
 def get_quiz(topic_id: str):
+    if topic_id in CUSTOM_QUIZZES:
+        return CUSTOM_QUIZZES[topic_id]
     if topic_id == "parts_of_a_plant":
         return ORIGINAL_PLANT_QUIZ
     raise HTTPException(status_code=404, detail="Quiz not found")
@@ -149,16 +198,18 @@ def submit_quiz(req: QuizSubmitRequest, db: Session = Depends(get_db)):
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
+    quiz_list = CUSTOM_QUIZZES.get(session.lesson.topic_id, ORIGINAL_PLANT_QUIZ)
+
     # Score calculation
     correct_count = 0
-    for q in ORIGINAL_PLANT_QUIZ:
+    for q in quiz_list:
         qid = q["id"]
         chosen = req.answers.get(qid)
         if chosen and chosen == q["correct_option_id"]:
             correct_count += 1
 
     session.quiz_score = correct_count
-    session.quiz_total = len(ORIGINAL_PLANT_QUIZ)
+    session.quiz_total = len(quiz_list)
     session.duration_seconds = req.duration_seconds
     session.status = "COMPLETED"
     session.completed_at = datetime.now(timezone.utc)
@@ -173,7 +224,7 @@ def submit_quiz(req: QuizSubmitRequest, db: Session = Depends(get_db)):
         child_name=session.child.name,
         topic_title=session.lesson.title,
         quiz_score=correct_count,
-        quiz_total=len(ORIGINAL_PLANT_QUIZ),
+        quiz_total=len(quiz_list),
         interactions=interactions_data
     )
 
