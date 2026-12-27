@@ -73,3 +73,55 @@ export interface DashboardSummary {
   concepts_needing_revision: string[];
   recent_reports: ParentReport[];
 }
+
+export interface ScannedPageInput {
+  filename: string;
+  order: number;
+  mime_type: string;
+  content_base64?: string;
+  notes?: string;
+}
+
+export interface ScanPlanResponse {
+  topic_title: string;
+  extracted_text?: string;
+  extracted_concepts: string[];
+  learning_objectives: string[];
+  pages_processed: number;
+  lesson: Lesson;
+}
+
+export interface LipSyncFrame {
+  timestamp_ms: number;
+  mouth_shape: 'closed' | 'slightly_open' | 'open' | 'wide' | 'smile';
+  amplitude: number;
+}
+
+export interface AvatarSpeakResponse {
+  audio_url: string;
+  duration_seconds: number;
+  provider: string;
+  cached: boolean;
+  frames: LipSyncFrame[];
+}
+
+export interface RenderVideoResponse {
+  video_url: string;
+  download_url: string;
+  audio_url: string;
+  duration_seconds: number;
+  resolution: string;
+  provider: string;
+  cached: boolean;
+}
+
+export interface SavedAvatar {
+  id: number;
+  name: string;
+  photo_url?: string | null;
+  motion_video_url?: string | null;
+  voice_audio_url?: string | null;
+  voice_id: string;
+  mouth_x: number;
+  mouth_y: number;
+}

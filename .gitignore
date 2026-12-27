@@ -13,3 +13,14 @@
 # Frontend Build
 **/dist/
 **/.vite/
+
+/backend/.pappu-runtime/
+/backend/pappu_audio/
+
+/backend/app/avatar_studio/cache/
+.env.*
+*.db-*
+*.sqlite*
+/AI_tutor_notes.txt
+/*.docx
+/.agents/

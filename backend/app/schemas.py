@@ -61,6 +61,27 @@ class SyllabusScanRequest(BaseModel):
     topic_title: str
     syllabus_text: str
 
+class ScannedPageInput(BaseModel):
+    filename: str
+    order: int
+    mime_type: str = "image/png"
+    content_base64: Optional[str] = None
+    notes: Optional[str] = None
+
+class MultiPageScanRequest(BaseModel):
+    gemini_consent: bool = False
+    question: str = ''
+    topic_title: Optional[str] = None
+    pages: List[ScannedPageInput]
+
+class ScanPlanResponse(BaseModel):
+    topic_title: str
+    extracted_text: str = ""
+    extracted_concepts: List[str]
+    learning_objectives: List[str]
+    pages_processed: int
+    lesson: LessonSchema
+
 class QuizSubmitRequest(BaseModel):
     session_id: int
     answers: Dict[int, str]

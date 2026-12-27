@@ -17,3 +17,71 @@
 .animate-gentle-bounce {
   animation: gentle-bounce 3s ease-in-out infinite;
 }
+
+/* Preserve illustration colors; recolor only the surrounding interface. */
+[data-learnmate-theme="dark"] { color-scheme: dark; background: #020617; color: #e2e8f0; }
+[data-learnmate-theme="dark"] :is(.bg-white,.bg-slate-50,.bg-slate-100,.bg-emerald-50,.bg-emerald-100,.bg-sky-50,.bg-sky-100,.bg-indigo-50,.bg-blue-50,.bg-purple-50,.bg-amber-50,.bg-amber-100,.bg-red-50,.bg-orange-50,.bg-gray-50,.bg-gray-100) { background-color: #1e293b; }
+[data-learnmate-theme="dark"] :is(.from-sky-100.to-emerald-50,.from-indigo-100.to-sky-50) { background-image: linear-gradient(#172554, #0f172a); }
+[data-learnmate-theme="dark"] :is(.text-slate-500,.text-slate-600,.text-slate-700,.text-slate-800,.text-slate-900,.text-gray-600,.text-gray-700,.text-gray-800,.text-gray-900,.text-emerald-800,.text-emerald-900,.text-indigo-700,.text-indigo-800,.text-indigo-900,.text-sky-700,.text-sky-800,.text-sky-900,.text-amber-950,.text-red-700,.text-red-800,.text-blue-700,.text-purple-800,.text-indigo-950) { color: #e2e8f0; }
+[data-learnmate-theme="dark"] :is(.border-slate-100,.border-slate-200,.border-slate-300,.border-indigo-100,.border-sky-200) { border-color: #475569; }
+[data-learnmate-theme="dark"] :is(input:not([type="checkbox"]):not([type="radio"]),textarea,select) { background-color: #0f172a; color: #f8fafc; }
+[data-learnmate-theme="dark"] section[aria-label="Types of Houses with Pappu"] { color-scheme: light; }
+ 
+/* Pappu study screens */
+[data-learnmate-theme] > aside { background:linear-gradient(160deg,#492377,#25133e); }
+[data-learnmate-theme] > aside nav .bg-sky-500 { background:#8550cf; }
+[data-learnmate-theme] > aside .text-emerald-400 { color:#f9c862; }
+[data-learnmate-theme="light"] main:has(.study-home,.study-flow) {
+  color:#301c49;
+  background-color:#fcfaff;
+  background-image:linear-gradient(#6e388207 1px,transparent 1px),linear-gradient(90deg,#6e388207 1px,transparent 1px);
+  background-size:26px 26px;
+}
+.study-banner,.study-flow > header {
+  position:relative;
+  overflow:hidden;
+  color:white;
+  background:radial-gradient(ellipse at 77% 115%,#ae79de 0 31%,transparent 31.3%),linear-gradient(118deg,#4f227f,#8a41ba);
+  border-radius:28px;
+  padding:clamp(20px,4vw,42px);
+}
+.study-banner > div:first-child { position:relative; z-index:1; width:67%; overflow-wrap:anywhere; }
+.study-pappu { position:absolute; width:min(39%,248px); aspect-ratio:1; right:2%; bottom:0; background:url('/pappu-houses/pappu-sprites.webp') 0 0/300% 200%; }
+.study-banner button,.study-start,.study-flow footer button {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  border-radius:40px; padding:12px 19px; font-weight:750;
+  background:#7131a6; color:white;
+}
+.study-banner button { background:white; color:#592481; font-size:14px; padding:11px 14px; }
+.study-actions { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+.study-actions button,.study-card,.study-search {
+  display:flex; align-items:center; gap:14px; background:white; border:1px solid #e8ddf3;
+  border-radius:20px; padding:16px; box-shadow:0 4px 12px #44116908;
+}
+.study-actions button { flex-direction:column; font-weight:750; font-size:14px; gap:9px; }
+.study-actions svg { padding:9px; border-radius:15px; color:#923196; background:#ffe3f6; }
+.study-actions button:nth-child(2) svg { color:#633ab2; background:#ede5ff; }
+.study-actions button:nth-child(3) svg { color:#ac4a0d; background:#ffebcd; }
+.study-actions button:nth-child(4) svg { color:#156c76; background:#d6f5f4; }
+.study-actions button:hover,.study-card:hover,.study-search:focus-within { border-color:#985acd; box-shadow:0 6px 16px #59248115; }
+.study-search { padding:12px 16px; }
+.study-search input { width:100%; background:transparent; outline:none; }
+.study-card { flex-wrap:wrap; overflow-wrap:anywhere; }
+.house-cover { width:110px; height:80px; border-radius:13px; background:url('/pappu-houses/houses-background.webp') 0 0/200% 300%; }
+.study-flow > header { padding:20px; background:linear-gradient(120deg,#502276,#803cb2); }
+.study-flow input { accent-color:#7835af; }
+.study-flow label:has(:checked) { outline:2px solid #9654c4; }
+.study-flow fieldset button { border-radius:28px; }
+[data-learnmate-theme="dark"] :is(.study-card,.study-search,.study-actions button) { background:#291e40; border-color:#594572; }
+@media(max-width:640px) {
+  .study-actions { gap:4px; }
+  .study-actions button { padding:9px 2px; font-size:12px; line-height:1.25; border-radius:13px; }
+  .study-card > div:last-child { width:100%; }
+  .study-banner h1 { font-size:26px; }
+  .study-banner button { font-size:12px; padding:10px; }
+  .house-cover { width:78px; height:64px; }
+  [data-learnmate-theme] > aside { padding:10px 6px; }
+  [data-learnmate-theme] > aside > div:first-child { gap:4px; }
+  [data-learnmate-theme] > aside nav button { padding:10px; }
+}
+@media(max-width:640px) { .study-banner h1 { max-width: 7em; text-wrap: balance; } }

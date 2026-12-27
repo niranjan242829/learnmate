@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Float
 from sqlalchemy.orm import relationship
 from .database import Base
 
@@ -89,3 +89,28 @@ class ParentReport(Base):
     created_at = Column(DateTime, default=utc_now)
 
     session = relationship("LearningSession", back_populates="report")
+
+
+class SavedAvatar(Base):
+    __tablename__ = "saved_avatars"
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(80), nullable=False)
+    photo_filename = Column(String(200), nullable=True)
+    motion_video_filename = Column(String(200), nullable=True)
+    voice_audio_filename = Column(String(200), nullable=True)
+    voice_id = Column(String(50), default="maya_natural")
+    mouth_x = Column(Float, default=50.0)
+    mouth_y = Column(Float, default=58.0)
+    created_at = Column(DateTime, default=utc_now)
+
+
+class LessonMaterial(Base):
+    __tablename__ = "lesson_materials"
+    topic_id = Column(String, ForeignKey("lessons.topic_id"), primary_key=True)
+    quiz_json = Column(Text, nullable=False)
+    source_images = Column(Text, nullable=False, default="[]")
+
+
+class ArchivedLesson(Base):
+    __tablename__ = "archived_lessons"
+    topic_id = Column(String, primary_key=True)

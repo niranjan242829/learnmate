@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Award, Clock, BookOpen, AlertCircle, Sparkles, Utensils, RotateCcw, CheckCircle, UserCheck, FileText, Mic, Square, Play, Upload } from 'lucide-react';
-import { DashboardSummary, ChildProfile } from '../types';
+import { Award, Clock, BookOpen, AlertCircle, Sparkles, Utensils, RotateCcw, CheckCircle, UserCheck, FileText, Mic, Square, Play, Upload, ArrowUp, ArrowDown, Trash2 } from 'lucide-react';
+import { DashboardSummary, ChildProfile, ScannedPageInput, ScanPlanResponse } from '../types';
 import { api } from '../services/api';
 import { voiceService } from '../services/voice';
+import { AvatarStatePreview } from './AvatarStudio/AvatarStatePreview';
 
 interface Props {
   profile: ChildProfile;
@@ -13,7 +14,7 @@ interface Props {
 export const ParentDashboard: React.FC<Props> = ({ profile, onProfileUpdated, onLaunchChildSession }) => {
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'syllabus' | 'voice' | 'settings'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'syllabus' | 'voice' | 'avatar_lab' | 'settings'>('overview');
   
   // Profile settings state
   const [childName, setChildName] = useState(profile.name);
@@ -22,10 +23,13 @@ export const ParentDashboard: React.FC<Props> = ({ profile, onProfileUpdated, on
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
-  // Syllabus scanner state
+  // Syllabus scanner state (text + multi-file upload with ordering)
   const [syllabusTitle, setSyllabusTitle] = useState('');
   const [syllabusText, setSyllabusText] = useState('');
+  const [uploadedPages, setUploadedPages] = useState<ScannedPageInput[]>([]);
+  const [scanResult, setScanResult] = useState<ScanPlanResponse | null>(null);
   const [isScanning, setIsScanning] = useState(false);
+  const [useGemini, setUseGemini] = useState(false);
 
   // Parent Voice Recording state
   const [isRecording, setIsRecording] = useState(false);
@@ -77,21 +81,78 @@ export const ParentDashboard: React.FC<Props> = ({ profile, onProfileUpdated, on
     }
   };
 
-  // Syllabus scan handler
+  // Multi-file upload handler (screenshots, PDFs, worksheets)
+  const handleFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    files.forEach((file, idx) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setUploadedPages((prev) => [
+          ...prev,
+          {
+            filename: file.name,
+            order: prev.length + idx + 1,
+            mime_type: file.type || 'application/octet-stream',
+            content_base64: reader.result as string,
+            notes: '',
+          },
+        ]);
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const movePage = (index: number, dir: -1 | 1) => {
+    setUploadedPages((prev) => {
+      const target = index + dir;
+      if (target < 0 || target >= prev.length) return prev;
+      const copy = [...prev];
+      [copy[index], copy[target]] = [copy[target], copy[index]];
+      return copy.map((p, i) => ({ ...p, order: i + 1 }));
+    });
+  };
+
+  const removePage = (index: number) => {
+    setUploadedPages((prev) =>
+      prev.filter((_, i) => i !== index).map((p, i) => ({ ...p, order: i + 1 }))
+    );
+  };
+
+  // Syllabus scan handler (supports both multi-page files & pasted notes)
   const handleScanSyllabus = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!syllabusTitle.trim() || !syllabusText.trim()) return;
+    if (uploadedPages.length === 0 && (!syllabusText.trim() || (!useGemini && !syllabusTitle.trim()))) return;
 
     setIsScanning(true);
+    setScanResult(null);
     try {
-      const newLesson = await api.scanSyllabus(syllabusTitle, syllabusText);
-      setStatusMsg(`Success! Scanned lesson "${newLesson.title}" is ready for ${profile.name}!`);
+      if (useGemini) {
+        const plan = await api.scanPages('', uploadedPages, syllabusText, true);
+        setScanResult(plan);
+        setStatusMsg('Visual lesson saved. Open it in Child Home.');
+      } else if (uploadedPages.length > 0) {
+        const plan = await api.scanPages(syllabusTitle, uploadedPages);
+        setScanResult(plan);
+        setStatusMsg(`Scanned ${plan.pages_processed} page(s)! Lesson "${plan.topic_title}" is ready.`);
+      } else {
+        const newLesson = await api.scanSyllabus(syllabusTitle, syllabusText);
+        setScanResult({
+          topic_title: newLesson.title,
+          extracted_concepts: newLesson.steps.map((s) => s.title),
+          learning_objectives: newLesson.steps.map((s) => `Understand ${s.title.toLowerCase()}`),
+          pages_processed: 1,
+          lesson: newLesson,
+        });
+        setStatusMsg(`Success! Scanned lesson "${newLesson.title}" is ready for ${profile.name}!`);
+      }
       onProfileUpdated();
       setSyllabusTitle('');
       setSyllabusText('');
+      setUploadedPages([]);
+      setUseGemini(false);
       setTimeout(() => setStatusMsg(''), 4000);
-    } catch {
-      setStatusMsg('Failed to scan syllabus notes.');
+    } catch (error) {
+      setStatusMsg(error instanceof Error ? error.message : 'Failed to scan syllabus notes.');
     } finally {
       setIsScanning(false);
     }
@@ -216,6 +277,15 @@ export const ParentDashboard: React.FC<Props> = ({ profile, onProfileUpdated, on
           <span>Parent Voice Studio</span>
         </button>
         <button
+          onClick={() => setActiveTab('avatar_lab')}
+          className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-1.5 ${
+            activeTab === 'avatar_lab' ? 'bg-indigo-600 text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
+          <span>Avatar Studio (Preview)</span>
+        </button>
+        <button
           onClick={() => setActiveTab('settings')}
           className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition-all ${
             activeTab === 'settings' ? 'bg-indigo-600 text-white shadow' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -284,6 +354,61 @@ export const ParentDashboard: React.FC<Props> = ({ profile, onProfileUpdated, on
                 {latestReport.teacher_summary}
               </div>
 
+              {/* Mastery Ring + Concept Evaluation Breakdown (Design Doc Image 6 & 9) */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center bg-slate-50/70 p-4 rounded-2xl border border-slate-200/80">
+                <div className="md:col-span-4 flex flex-col items-center justify-center p-3 bg-white rounded-2xl border border-slate-200">
+                  <div className="relative w-24 h-24 flex items-center justify-center">
+                    <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                      <circle cx="50" cy="50" r="42" fill="none" stroke="#e2e8f0" strokeWidth="10" />
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="42"
+                        fill="none"
+                        stroke="#10b981"
+                        strokeWidth="10"
+                        strokeDasharray={`${Math.round((latestReport.quiz_score / latestReport.quiz_total) * 264)} 264`}
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    <span className="absolute text-xl font-black text-slate-800">
+                      {Math.round((latestReport.quiz_score / latestReport.quiz_total) * 100)}%
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold text-slate-500 mt-2">
+                    Actual Parent Time Saved: <strong className="text-indigo-700">{latestReport.duration_minutes} min</strong>
+                  </div>
+                </div>
+
+                <div className="md:col-span-8 space-y-2.5">
+                  <div className="text-xs font-black text-slate-700 uppercase tracking-wider">
+                    Concept Evaluation Breakdown
+                  </div>
+                  {latestReport.strong_concepts.map((sc, i) => (
+                    <div key={`s-${i}`} className="space-y-1">
+                      <div className="flex justify-between text-xs font-bold text-emerald-900">
+                        <span>✓ {sc}</span>
+                        <span>92%</span>
+                      </div>
+                      <div className="h-2.5 bg-emerald-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500 rounded-full w-[92%]" />
+                      </div>
+                    </div>
+                  ))}
+                  {latestReport.weak_concepts.map((wc, i) => (
+                    <div key={`w-${i}`} className="space-y-1">
+                      <div className="flex justify-between text-xs font-bold text-amber-900">
+                        <span>• {wc} (Needs Revision)</span>
+                        <span>48%</span>
+                      </div>
+                      <div className="h-2.5 bg-amber-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-amber-500 rounded-full w-[48%]" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               {/* Mastery Tags */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2">
@@ -350,24 +475,77 @@ export const ParentDashboard: React.FC<Props> = ({ profile, onProfileUpdated, on
         </div>
       )}
 
-      {/* TAB 2: SYLLABUS SCANNER */}
+      {/* TAB 2: MULTI-PAGE SYLLABUS SCANNER */}
       {activeTab === 'syllabus' && (
         <div className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-indigo-100 shadow-lg space-y-6">
           <div className="space-y-1">
             <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
               <FileText className="w-6 h-6 text-indigo-600" />
-              <span>Syllabus & Homework Notes Scanner</span>
+              <span>Multi-Page Syllabus, Worksheet & PDF Scanner</span>
             </h3>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Paste or type your child's upcoming school chapter notes, homework syllabus, or science topic.
-              Our Hybrid AI Engine turns it into an age-appropriate 4-step interactive lesson with a 5-question quiz!
+              Upload multiple chapter screenshots, worksheets, PDFs, or paste syllabus notes. Reorder pages, extract concepts, and generate a complete teaching plan.
             </p>
           </div>
 
           <form onSubmit={handleScanSyllabus} className="space-y-4">
+<label className="block rounded-xl bg-indigo-50 p-3"><input type="checkbox" checked={useGemini} disabled={isScanning} onChange={e=>setUseGemini(e.target.checked)}/> Use Gemini for visuals. I removed names and private details and agree to send these sample pages or notes to Google Gemini.</label>
+            {/* Multi-file upload zone */}
+            <div className="border-2 border-dashed border-indigo-300 bg-indigo-50/40 rounded-2xl p-5 text-center space-y-2">
+              <Upload className="w-7 h-7 text-indigo-600 mx-auto" />
+              <div className="text-sm font-extrabold text-slate-800">
+                Upload Multiple Screenshots, Worksheets, or PDFs
+              </div>
+              <input
+                type="file"
+                multiple
+                accept="image/*,.pdf,.txt,.md"
+                onChange={handleFilesSelected}
+                className="block mx-auto text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer"
+              />
+            </div>
+
+            {/* Page Ordering List */}
+            {uploadedPages.length > 0 && (
+              <div className="space-y-2 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                <div className="text-xs font-black text-slate-700 uppercase">
+                  Page Ordering ({uploadedPages.length} file{uploadedPages.length > 1 ? 's' : ''})
+                </div>
+                {uploadedPages.map((p, idx) => (
+                  <div key={`${p.filename}-${idx}`} className="flex flex-col sm:flex-row sm:items-center gap-2 bg-white p-2.5 rounded-xl border border-slate-200">
+                    <span className="text-xs font-black bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-lg">
+                      Page {p.order}
+                    </span>
+                    <span className="text-xs font-bold text-slate-800 truncate flex-1">{p.filename}</span>
+                    <input
+                      type="text"
+                      value={p.notes || ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setUploadedPages((prev) => prev.map((item, i) => (i === idx ? { ...item, notes: val } : item)));
+                      }}
+                      placeholder="Optional topic/OCR hint..."
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs flex-1"
+                    />
+                    <div className="flex items-center gap-1">
+                      <button type="button" onClick={() => movePage(idx, -1)} disabled={idx === 0} className="p-1 rounded bg-slate-100 disabled:opacity-30">
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button type="button" onClick={() => movePage(idx, 1)} disabled={idx === uploadedPages.length - 1} className="p-1 rounded bg-slate-100 disabled:opacity-30">
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button type="button" onClick={() => removePage(idx)} className="p-1 rounded bg-rose-50 text-rose-600">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-black text-slate-700 mb-1">
-                Topic Title (e.g., Solar System, Water Cycle, Animal Habitats)
+                Topic Title (Optional if scanning files)
               </label>
               <input
                 type="text"
@@ -375,21 +553,21 @@ export const ParentDashboard: React.FC<Props> = ({ profile, onProfileUpdated, on
                 onChange={(e) => setSyllabusTitle(e.target.value)}
                 placeholder="e.g., The Water Cycle and Rain"
                 className="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-indigo-500 outline-none text-sm font-semibold"
-                required
+                required={uploadedPages.length === 0 && !useGemini}
               />
             </div>
 
             <div>
               <label className="block text-xs font-black text-slate-700 mb-1">
-                Syllabus Points / Chapter Outline / Homework Notes
+                Or Paste Syllabus Points / Chapter Notes
               </label>
               <textarea
-                rows={5}
+                rows={4}
                 value={syllabusText}
                 onChange={(e) => setSyllabusText(e.target.value)}
-                placeholder="Paste teacher notes, key definitions, or curriculum points here:&#10;1. Evaporation: Sun heats water and turns it to vapor&#10;2. Condensation: Clouds form in the cold sky&#10;3. Precipitation: Rain falls back to rivers and lakes"
+                placeholder="Paste teacher notes, key definitions, or curriculum points here..."
                 className="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-indigo-500 outline-none text-sm font-semibold"
-                required
+                required={uploadedPages.length === 0 && !useGemini}
               />
             </div>
 
@@ -403,10 +581,49 @@ export const ParentDashboard: React.FC<Props> = ({ profile, onProfileUpdated, on
                 className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm rounded-2xl shadow-lg transition-all flex items-center space-x-2"
               >
                 <Sparkles className="w-4 h-4 fill-current" />
-                <span>{isScanning ? 'Generating AI Lesson...' : 'Train & Add to Lessons'}</span>
+                <span>{isScanning ? 'Extracting & Building Plan...' : 'Scan & Generate Teaching Plan'}</span>
               </button>
             </div>
           </form>
+
+          {/* Extracted Concepts & Teaching Plan Preview */}
+          {scanResult && (
+            <div className="p-5 bg-emerald-50 border-2 border-emerald-200 rounded-2xl space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="font-black text-emerald-900">
+                  ✅ Generated Teaching Plan: {scanResult.topic_title}
+                </h4>
+                <button
+                  onClick={() => onLaunchChildSession(scanResult.lesson.topic_id)}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl"
+                >
+                  Teach This Now →
+                </button>
+              </div>
+              {scanResult.extracted_text && (
+                <div className="bg-white p-3 rounded-xl border border-emerald-200 text-xs">
+                  <strong className="block text-emerald-800 mb-1">OCR Extracted Text (Image / PDF):</strong>
+                  <pre className="whitespace-pre-wrap font-sans text-slate-700 max-h-32 overflow-y-auto">
+                    {scanResult.extracted_text}
+                  </pre>
+                </div>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="bg-white p-3 rounded-xl border border-emerald-200">
+                  <strong className="block text-emerald-800 mb-1">Extracted Concepts ({scanResult.pages_processed} page/s):</strong>
+                  <ul className="list-disc list-inside space-y-0.5 text-slate-700">
+                    {scanResult.extracted_concepts.map((c, i) => <li key={i}>{c}</li>)}
+                  </ul>
+                </div>
+                <div className="bg-white p-3 rounded-xl border border-emerald-200">
+                  <strong className="block text-emerald-800 mb-1">Learning Objectives:</strong>
+                  <ul className="list-disc list-inside space-y-0.5 text-slate-700">
+                    {scanResult.learning_objectives.map((o, i) => <li key={i}>{o}</li>)}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -475,6 +692,9 @@ export const ParentDashboard: React.FC<Props> = ({ profile, onProfileUpdated, on
           </div>
         </div>
       )}
+
+      {/* TAB 3.5: AVATAR STUDIO PREVIEW (PHASE 2) */}
+      {activeTab === 'avatar_lab' && <AvatarStatePreview />}
 
       {/* TAB 4: SETTINGS & PRIVACY */}
       {activeTab === 'settings' && (

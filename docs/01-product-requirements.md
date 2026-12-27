@@ -25,6 +25,7 @@ Working parents struggle with time to supervise daily homework, explain school l
 6. **Parent Learning Report**: Summary of concept mastery and recommended follow-up.
 7. **Demo Lesson**: 100% original content for *"Parts of a Plant"* (Roots, Stems, Leaves, Flowers).
 8. **Hybrid AI Engine**: Local Ollama LLM support with automatic fallback to a deterministic Mock AI engine.
+9. Voice cloning or recording (Child/Parent).
 
 ## Out of Scope (V1)
 - Voice cloning or recording (Child/Parent).
